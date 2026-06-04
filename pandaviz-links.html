@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PandaViz Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;900&family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=Noto+Serif+JP:wght@200;300;400&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg:       #f4f0e8;
+  --bg2:      #ede8de;
+  --ink:      #1c1510;
+  --ink2:     #2e2820;
+  --gold:     #8b6810;
+  --gold2:    #c49a28;
+  --gold3:    #d4aa40;
+  --mist:     rgba(244,240,232,0.85);
+  --brush:    #3a342a;
+  --petal:    #e2b8a8;
+  --cream:    #f9f5ee;
+  --shadow:   rgba(28,21,16,0.12);
+}
+
+html, body {
+  width: 100%; min-height: 100vh;
+  background: var(--bg);
+  font-family: 'Cormorant Garamond', serif;
+  overflow-x: hidden;
+  cursor: none;
+}
+
+/* Paper texture overlay */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events: none; z-index: 0; opacity: 0.6;
+}
+
+/* Ink wash bg gradient */
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(139,104,16,0.07) 0%, transparent 70%),
+    radial-gradient(ellipse 60% 40% at 10% 90%,  rgba(139,104,16,0.05) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 50% at 90% 50%,  rgba(200,180,150,0.08) 0%, transparent 60%);
+  pointer-events: none; z-index: 0;
+}
+
+/* Custom cursor */
+.cursor { position:fixed; width:7px; height:7px; background:var(--ink); border-radius:50%; pointer-events:none; z-index:9999; transform:translate(-50%,-50%); }
+.cursor-ring { position:fixed; width:28px; height:28px; border:1px solid rgba(28,21,16,0.35); border-radius:50%; pointer-events:none; z-index:9998; transform:translate(-50%,-50%); transition:all 0.15s ease; }
+
+canvas#canvas { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:1; }
+
+/* Main */
+.page {
+  position: relative; z-index:10;
+  min-height: 100vh;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 50px 20px 80px;
+}
+
+/* Top kamon */
+.kamon { width:44px; height:44px; margin-bottom:40px; opacity:0; animation:fadeUp 1s ease 0.2s forwards; }
+
+/* Ink brush strokes as decorative elements */
+.brush-top {
+  position:fixed; top:0; left:0; right:0; height:5px;
+  background: linear-gradient(90deg, transparent 0%, var(--ink) 20%, var(--ink2) 50%, var(--ink) 80%, transparent 100%);
+  opacity: 0.08;
+  z-index:5;
+}
+.brush-bottom {
+  position:fixed; bottom:0; left:0; right:0; height:3px;
+  background: linear-gradient(90deg, transparent 0%, var(--ink) 30%, var(--ink) 70%, transparent 100%);
+  opacity: 0.06;
+  z-index:5;
+}
+
+/* Panda */
+.panda-wrap {
+  position:relative; width:300px; height:370px;
+  opacity:0; animation:fadeUp 1.4s ease 0.5s forwards;
+  filter: drop-shadow(0 20px 60px rgba(28,21,16,0.18)) drop-shadow(0 4px 12px rgba(28,21,16,0.12));
+}
+.panda-shadow {
+  position:absolute; bottom:0; left:50%; transform:translateX(-50%);
+  width:160px; height:18px;
+  background: radial-gradient(ellipse, rgba(28,21,16,0.2) 0%, transparent 70%);
+  filter:blur(6px);
+}
+.panda-svg { width:100%; height:100%; animation:pandaFloat 7s ease-in-out infinite; }
+@keyframes pandaFloat { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-9px)} }
+
+/* Identity */
+.identity { text-align:center; margin-top:20px; opacity:0; animation:fadeUp 1s ease 1s forwards; }
+.brand-name {
+  font-family:'Cinzel',serif; font-size:clamp(24px,5vw,32px); font-weight:900;
+  letter-spacing:0.4em; color:var(--ink); text-transform:uppercase; display:block;
+}
+.brand-studio {
+  font-family:'Cinzel',serif; font-size:clamp(8px,2vw,10px); font-weight:400;
+  letter-spacing:0.7em; color:var(--gold); text-transform:uppercase; display:block; margin-top:6px;
+}
+.jp-text {
+  font-family:'Noto Serif JP',serif; font-weight:200; font-size:10px;
+  color:rgba(28,21,16,0.35); letter-spacing:0.35em; margin-top:8px;
+}
+
+/* Ink brush divider */
+.divider {
+  width:100%; max-width:300px; margin:28px auto;
+  position:relative; opacity:0; animation:fadeIn 1s ease 1.2s forwards;
+}
+.divider svg { width:100%; height:12px; }
+
+/* Tagline */
+.tagline {
+  font-family:'Cormorant Garamond',serif; font-style:italic; font-weight:300;
+  font-size:clamp(14px,3vw,16px); color:rgba(28,21,16,0.5);
+  text-align:center; letter-spacing:0.05em; line-height:1.8;
+  max-width:280px; margin-bottom:36px;
+  opacity:0; animation:fadeUp 1s ease 1.3s forwards;
+}
+
+/* Links */
+.links { width:100%; max-width:360px; display:flex; flex-direction:column; gap:10px; }
+
+.section-label {
+  font-family:'Noto Serif JP',serif; font-size:8px; font-weight:300;
+  letter-spacing:0.5em; color:rgba(28,21,16,0.3); text-transform:uppercase;
+  text-align:center; margin:18px 0 6px;
+  opacity:0; animation:fadeIn 1s ease var(--delay) forwards;
+}
+
+.link-btn {
+  position:relative; display:flex; align-items:center; gap:16px;
+  padding:15px 22px; background:rgba(255,252,245,0.7);
+  border:1px solid rgba(28,21,16,0.1);
+  text-decoration:none; color:var(--ink);
+  overflow:hidden; cursor:none;
+  transition:all 0.4s cubic-bezier(0.23,1,0.32,1);
+  opacity:0; animation:fadeUp 0.8s ease var(--delay) forwards;
+  backdrop-filter:blur(4px);
+}
+.link-btn::before {
+  content:''; position:absolute; inset:0;
+  background:linear-gradient(135deg, rgba(139,104,16,0.05) 0%, transparent 70%);
+  opacity:0; transition:opacity 0.4s;
+}
+.link-btn::after {
+  content:''; position:absolute; left:0; top:0; bottom:0; width:2px;
+  background:linear-gradient(180deg, transparent, var(--gold2), transparent);
+  transform:scaleY(0); transition:transform 0.4s cubic-bezier(0.23,1,0.32,1);
+  transform-origin:center;
+}
+.link-btn:hover { border-color:rgba(139,104,16,0.3); transform:translateX(5px); box-shadow:0 4px 30px rgba(28,21,16,0.08), -4px 0 20px rgba(139,104,16,0.06); }
+.link-btn:hover::before { opacity:1; }
+.link-btn:hover::after { transform:scaleY(1); }
+.link-btn:hover .link-icon { color:var(--gold2); }
+.link-btn:hover .link-title { color:var(--gold); letter-spacing:0.28em; }
+.link-btn:hover .arrow { opacity:1; transform:translateX(0); }
+
+.link-icon { font-size:16px; color:rgba(28,21,16,0.4); transition:all 0.3s; flex-shrink:0; width:20px; text-align:center; }
+.link-content { flex:1; }
+.link-title { font-family:'Cinzel',serif; font-size:9.5px; font-weight:600; letter-spacing:0.22em; text-transform:uppercase; color:var(--ink2); transition:all 0.3s; display:block; }
+.link-sub { font-family:'Cormorant Garamond',serif; font-style:italic; font-size:12px; color:rgba(28,21,16,0.4); margin-top:2px; display:block; }
+.arrow { color:var(--gold2); font-size:12px; opacity:0; transform:translateX(-8px); transition:all 0.3s; }
+
+/* Footer */
+.footer { margin-top:52px; text-align:center; opacity:0; animation:fadeIn 1s ease 3s forwards; }
+.footer-text { font-family:'Noto Serif JP',serif; font-size:9px; font-weight:200; color:rgba(28,21,16,0.25); letter-spacing:0.4em; }
+
+@keyframes fadeUp { from{opacity:0;transform:translateY(18px)} to{opacity:1;transform:translateY(0)} }
+@keyframes fadeIn  { from{opacity:0} to{opacity:1} }
+
+@media(max-width:400px){
+  .panda-wrap{width:240px;height:295px;}
+  .page{padding:36px 14px 60px;}
+}
+</style>
+</head>
+<body>
+<div class="cursor" id="cursor"></div>
+<div class="cursor-ring" id="cursorRing"></div>
+<div class="brush-top"></div>
+<div class="brush-bottom"></div>
+<canvas id="canvas"></canvas>
+
+<main class="page">
+
+<!-- Kamon -->
+<svg class="kamon" viewBox="0 0 44 44" fill="none">
+  <circle cx="22" cy="22" r="20" stroke="rgba(28,21,16,0.25)" stroke-width="0.6"/>
+  <circle cx="22" cy="22" r="15" stroke="rgba(28,21,16,0.12)" stroke-width="0.6"/>
+  <path d="M22 6L23.5 17 22 18.5 20.5 17Z" fill="rgba(139,104,16,0.7)"/>
+  <path d="M22 38L23.5 27 22 25.5 20.5 27Z" fill="rgba(139,104,16,0.7)"/>
+  <path d="M6 22L17 20.5 18.5 22 17 23.5Z" fill="rgba(139,104,16,0.7)"/>
+  <path d="M38 22L27 20.5 25.5 22 27 23.5Z" fill="rgba(139,104,16,0.7)"/>
+  <circle cx="22" cy="22" r="2.5" fill="rgba(139,104,16,0.8)"/>
+</svg>
+
+<!-- ============ REALISTIC PANDA WARRIOR SVG ============ -->
+<div class="panda-wrap">
+<svg class="panda-svg" viewBox="0 0 300 370" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <!-- Fur gradients -->
+  <radialGradient id="faceBase" cx="50%" cy="45%" r="55%">
+    <stop offset="0%" stop-color="#f2ede4"/>
+    <stop offset="60%" stop-color="#e8e0d4"/>
+    <stop offset="100%" stop-color="#d8d0c4"/>
+  </radialGradient>
+  <radialGradient id="blackPatch" cx="50%" cy="50%" r="50%">
+    <stop offset="0%" stop-color="#1a1510"/>
+    <stop offset="70%" stop-color="#0e0b08"/>
+    <stop offset="100%" stop-color="#080604"/>
+  </radialGradient>
+  <radialGradient id="earGrad" cx="40%" cy="30%" r="60%">
+    <stop offset="0%" stop-color="#2a2218"/>
+    <stop offset="100%" stop-color="#0e0b08"/>
+  </radialGradient>
+  <radialGradient id="bodyWhite" cx="45%" cy="30%" r="60%">
+    <stop offset="0%" stop-color="#ede8de"/>
+    <stop offset="100%" stop-color="#d8d2c5"/>
+  </radialGradient>
+  <linearGradient id="armorGold" x1="0%" y1="0%" x2="100%" y2="100%">
+    <stop offset="0%" stop-color="#d4aa40"/>
+    <stop offset="40%" stop-color="#b88c20"/>
+    <stop offset="100%" stop-color="#8b6810"/>
+  </linearGradient>
+  <linearGradient id="armorDark" x1="0%" y1="0%" x2="100%" y2="100%">
+    <stop offset="0%" stop-color="#2c2418"/>
+    <stop offset="100%" stop-color="#14100a"/>
+  </linearGradient>
+  <linearGradient id="robeLight" x1="0%" y1="0%" x2="60%" y2="100%">
+    <stop offset="0%" stop-color="#ddd8ce"/>
+    <stop offset="40%" stop-color="#c8c2b5"/>
+    <stop offset="100%" stop-color="#b0a898"/>
+  </linearGradient>
+  <linearGradient id="robeShad" x1="100%" y1="0%" x2="0%" y2="100%">
+    <stop offset="0%" stop-color="#aaa295"/>
+    <stop offset="100%" stop-color="#888075"/>
+  </linearGradient>
+  <radialGradient id="eyeGlow" cx="50%" cy="50%" r="50%">
+    <stop offset="0%" stop-color="#c8a030"/>
+    <stop offset="60%" stop-color="#8b6010"/>
+    <stop offset="100%" stop-color="#2a1808"/>
+  </radialGradient>
+  <filter id="fur">
+    <feTurbulence type="fractalNoise" baseFrequency="0.9 0.9" numOctaves="4" result="noise"/>
+    <feColorMatrix type="saturate" values="0" result="grayNoise"/>
+    <feBlend in="SourceGraphic" in2="grayNoise" mode="multiply" result="blend"/>
+    <feComposite in="blend" in2="SourceGraphic" operator="in"/>
+  </filter>
+  <filter id="softShadow">
+    <feDropShadow dx="2" dy="4" stdDeviation="4" flood-color="rgba(28,21,16,0.25)"/>
+  </filter>
+  <filter id="innerGlow">
+    <feGaussianBlur stdDeviation="2" result="blur"/>
+    <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+  </filter>
+  <clipPath id="faceClip">
+    <ellipse cx="150" cy="88" rx="54" ry="52"/>
+  </clipPath>
+  <clipPath id="leftEyeClip">
+    <ellipse cx="127" cy="85" rx="17" ry="14" transform="rotate(-8 127 85)"/>
+  </clipPath>
+  <clipPath id="rightEyeClip">
+    <ellipse cx="173" cy="85" rx="17" ry="14" transform="rotate(8 173 85)"/>
+  </clipPath>
+</defs>
+
+<!-- ====== GROUND SHADOW ====== -->
+<ellipse cx="150" cy="362" rx="80" ry="8" fill="rgba(28,21,16,0.12)"/>
+
+<!-- ====== ROBE / HAKAMA ====== -->
+<!-- Main robe body - layered for depth -->
+<path d="M108 190 Q90 215 84 255 Q78 288 76 325 Q92 335 118 336 Q132 325 136 302 Q142 325 150 336 Q158 325 164 302 Q168 325 182 336 Q208 335 224 325 Q222 288 216 255 Q210 215 192 190 Z" fill="url(#robeLight)"/>
+<path d="M108 190 Q90 215 84 255 Q78 288 76 325 Q92 335 118 336" fill="none" stroke="rgba(28,21,16,0.08)" stroke-width="1"/>
+<!-- Robe shadow side -->
+<path d="M165 192 Q182 218 190 258 Q197 290 200 322" fill="none" stroke="rgba(28,21,16,0.1)" stroke-width="12" stroke-linecap="round"/>
+<!-- Robe folds -->
+<path d="M120 200 Q116 235 114 272 Q115 298 118 326" stroke="rgba(28,21,16,0.07)" stroke-width="1.5" fill="none"/>
+<path d="M150 195 Q150 235 150 272 Q150 298 150 334" stroke="rgba(28,21,16,0.06)" stroke-width="1" fill="none"/>
+<path d="M178 200 Q182 235 184 272 Q183 298 180 326" stroke="rgba(28,21,16,0.07)" stroke-width="1.5" fill="none"/>
+<!-- Hem -->
+<path d="M76 323 Q96 334 118 336 Q132 326 136 304 Q142 326 150 336 Q158 326 164 304 Q168 326 182 336 Q204 334 224 323" stroke="rgba(139,104,16,0.35)" stroke-width="1.2" fill="none"/>
+
+<!-- ====== OBI BELT ====== -->
+<rect x="102" y="205" width="96" height="20" rx="2" fill="#1a1410"/>
+<rect x="102" y="205" width="96" height="20" rx="2" fill="url(#armorGold)" opacity="0.18"/>
+<line x1="102" y1="206" x2="198" y2="206" stroke="rgba(196,154,40,0.6)" stroke-width="0.8"/>
+<line x1="102" y1="224" x2="198" y2="224" stroke="rgba(196,154,40,0.5)" stroke-width="0.8"/>
+<!-- Obi knot -->
+<path d="M138 205 Q142 198 150 197 Q158 198 162 205 L162 225 Q158 232 150 233 Q142 232 138 225 Z" fill="#120f08"/>
+<path d="M138 205 Q142 198 150 197 Q158 198 162 205 L162 225 Q158 232 150 233 Q142 232 138 225 Z" stroke="url(#armorGold)" stroke-width="1.2" fill="none"/>
+<!-- Obi decorative lines -->
+<path d="M140 208 Q150 205 160 208" stroke="rgba(196,154,40,0.4)" stroke-width="0.8" fill="none"/>
+<path d="M140 215 Q150 212 160 215" stroke="rgba(196,154,40,0.3)" stroke-width="0.6" fill="none"/>
+
+<!-- ====== SHOULDER ARMOR (SODE) LEFT ====== -->
+<path d="M92 160 Q74 165 68 174 Q62 185 64 198 Q68 204 78 202 Q89 196 93 185 Q97 172 96 162 Z" fill="url(#armorDark)"/>
+<path d="M92 160 Q74 165 68 174 Q62 185 64 198 Q68 204 78 202 Q89 196 93 185 Q97 172 96 162 Z" stroke="url(#armorGold)" stroke-width="1.5" fill="none"/>
+<!-- Lamellar plates left -->
+<path d="M66 178 Q77 175 90 178" stroke="rgba(196,154,40,0.5)" stroke-width="1" fill="none"/>
+<path d="M65 187 Q77 184 90 187" stroke="rgba(196,154,40,0.45)" stroke-width="1" fill="none"/>
+<path d="M66 195 Q77 192 89 195" stroke="rgba(196,154,40,0.4)" stroke-width="0.8" fill="none"/>
+
+<!-- ====== SHOULDER ARMOR RIGHT ====== -->
+<path d="M208 160 Q226 165 232 174 Q238 185 236 198 Q232 204 222 202 Q211 196 207 185 Q203 172 204 162 Z" fill="url(#armorDark)"/>
+<path d="M208 160 Q226 165 232 174 Q238 185 236 198 Q232 204 222 202 Q211 196 207 185 Q203 172 204 162 Z" stroke="url(#armorGold)" stroke-width="1.5" fill="none"/>
+<!-- Lamellar plates right -->
+<path d="M234 178 Q223 175 210 178" stroke="rgba(196,154,40,0.5)" stroke-width="1" fill="none"/>
+<path d="M235 187 Q223 184 210 187" stroke="rgba(196,154,40,0.45)" stroke-width="1" fill="none"/>
+<path d="M234 195 Q223 192 211 195" stroke="rgba(196,154,40,0.4)" stroke-width="0.8" fill="none"/>
+
+<!-- ====== CHEST ARMOR (DO) ====== -->
+<path d="M108 155 Q114 146 150 144 Q186 146 192 155 Q198 168 195 202 Q188 208 150 208 Q112 208 105 202 Q102 168 108 155 Z" fill="url(#armorDark)"/>
+<path d="M108 155 Q114 146 150 144 Q186 146 192 155 Q198 168 195 202 Q188 208 150 208 Q112 208 105 202 Q102 168 108 155 Z" stroke="url(#armorGold)" stroke-width="1.8" fill="none"/>
+<!-- Horizontal armor plates -->
+<path d="M112 162 Q150 158 188 162" stroke="rgba(196,154,40,0.35)" stroke-width="1" fill="none"/>
+<path d="M110 173 Q150 169 190 173" stroke="rgba(196,154,40,0.3)" stroke-width="1" fill="none"/>
+<path d="M110 184 Q150 180 190 184" stroke="rgba(196,154,40,0.28)" stroke-width="0.8" fill="none"/>
+<path d="M110 194 Q150 190 190 194" stroke="rgba(196,154,40,0.25)" stroke-width="0.8" fill="none"/>
+<!-- Chest gold corners -->
+<path d="M112 156 L108 162 M188 156 L192 162" stroke="url(#armorGold)" stroke-width="1.5" stroke-linecap="round"/>
+<!-- Central mon/emblem -->
+<circle cx="150" cy="178" r="12" fill="#0a0806" stroke="url(#armorGold)" stroke-width="1.2"/>
+<circle cx="150" cy="178" r="8" fill="none" stroke="rgba(196,154,40,0.4)" stroke-width="0.6"/>
+<path d="M150 170 L151.8 175.5 L150 177 L148.2 175.5 Z" fill="rgba(196,154,40,0.8)"/>
+<path d="M150 186 L151.8 180.5 L150 179 L148.2 180.5 Z" fill="rgba(196,154,40,0.8)"/>
+<path d="M142 178 L147.5 176.2 L149 178 L147.5 179.8 Z" fill="rgba(196,154,40,0.8)"/>
+<path d="M158 178 L152.5 176.2 L151 178 L152.5 179.8 Z" fill="rgba(196,154,40,0.8)"/>
+<circle cx="150" cy="178" r="2" fill="rgba(196,154,40,0.9)"/>
+
+<!-- ====== ARMS ====== -->
+<!-- Left arm -->
+<path d="M100 162 Q84 172 76 192 Q70 208 72 224 Q78 228 86 225 Q92 210 94 192 Q98 176 104 164 Z" fill="url(#robeShad)"/>
+<!-- Right arm slightly raised -->
+<path d="M200 162 Q214 170 222 188 Q230 204 228 220 Q222 225 214 222 Q208 207 206 190 Q202 174 196 164 Z" fill="url(#robeLight)"/>
+<!-- Arm fabric detail -->
+<path d="M80 195 Q84 188 90 192" stroke="rgba(28,21,16,0.06)" stroke-width="1" fill="none"/>
+<path d="M220 192 Q223 185 219 190" stroke="rgba(28,21,16,0.06)" stroke-width="1" fill="none"/>
+
+<!-- ====== HANDS ====== -->
+<!-- Left hand - gripping katana -->
+<path d="M74 226 Q68 228 66 234 Q67 240 72 242 Q80 240 83 234 Q84 228 80 225 Z" fill="#ddd5c2"/>
+<!-- Fingers suggestion -->
+<path d="M67 235 Q72 230 78 233" stroke="rgba(28,21,16,0.2)" stroke-width="1" fill="none"/>
+<!-- Right hand -->
+<path d="M216 222 Q222 220 226 226 Q226 232 221 235 Q214 234 211 228 Z" fill="#ddd5c2"/>
+
+<!-- ====== KATANA ====== -->
+<!-- Saya (scabbard) -->
+<path d="M56 240 Q54 260 53 300 Q53 308 57 310 Q61 312 63 310 Q66 308 65 300 Q63 260 62 240 Z" fill="#1a1410" stroke="rgba(196,154,40,0.3)" stroke-width="0.8" transform="rotate(12 59 275)"/>
+<!-- Blade (long, elegant) -->
+<path d="M60 236 Q61 235 63 235 L64 160 Q63.5 158 62 157 L61 157 Z" fill="url(#armorGold)" opacity="0.85" transform="rotate(12 62 197)"/>
+<!-- Blade edge - sharp line -->
+<path d="M63 235 L64.5 160" stroke="rgba(255,252,240,0.8)" stroke-width="0.5" transform="rotate(12 63 197)"/>
+<!-- Tsuba (guard) -->
+<ellipse cx="62" cy="237" rx="10" ry="5" fill="#14100a" stroke="url(#armorGold)" stroke-width="1.8" transform="rotate(12 62 237)"/>
+<!-- Handle (tsuka) -->
+<path d="M59 236 Q57 248 57 258 Q60 262 65 260 Q67 250 66 238 Z" fill="#2a1e10" stroke="rgba(196,154,40,0.4)" stroke-width="0.8" transform="rotate(12 62 249)"/>
+<!-- Handle wrap (ito) diamond pattern -->
+<path d="M59 242 L65 244 M59 248 L65 250 M59 254 L65 256" stroke="rgba(196,154,40,0.45)" stroke-width="0.8" transform="rotate(12 62 249)"/>
+
+<!-- ====== NECK ====== -->
+<path d="M136 106 Q138 102 150 101 Q162 102 164 106 L166 128 Q164 133 150 134 Q136 133 134 128 Z" fill="#ddd8ce"/>
+<path d="M138 108 Q150 105 162 108" stroke="rgba(28,21,16,0.08)" stroke-width="0.8" fill="none"/>
+
+<!-- ====== PANDA HEAD - REALISTIC ====== -->
+<!-- Head base - large round -->
+<ellipse cx="150" cy="82" rx="58" ry="56" fill="url(#faceBase)"/>
+<!-- Subtle head shading -->
+<ellipse cx="160" cy="88" rx="40" ry="38" fill="rgba(28,21,16,0.03)"/>
+<!-- Cheek pouches - real pandas have them -->
+<ellipse cx="108" cy="96" rx="22" ry="18" fill="#ede7dd" opacity="0.7"/>
+<ellipse cx="192" cy="96" rx="22" ry="18" fill="#ede7dd" opacity="0.7"/>
+
+<!-- ====== EARS ====== -->
+<!-- Left ear - big round panda ear -->
+<circle cx="105" cy="48" r="20" fill="url(#earGrad)"/>
+<circle cx="105" cy="48" r="13" fill="#12100c"/>
+<!-- Ear inner depth -->
+<circle cx="104" cy="47" r="7" fill="#0a0806"/>
+<!-- Ear highlight -->
+<path d="M97 42 Q104 39 110 44" stroke="rgba(80,70,60,0.3)" stroke-width="1" fill="none"/>
+
+<!-- Right ear -->
+<circle cx="195" cy="48" r="20" fill="url(#earGrad)"/>
+<circle cx="195" cy="48" r="13" fill="#12100c"/>
+<circle cx="196" cy="47" r="7" fill="#0a0806"/>
+<path d="M190 42 Q197 39 203 44" stroke="rgba(80,70,60,0.3)" stroke-width="1" fill="none"/>
+
+<!-- ====== EYE PATCHES - organic, realistic ====== -->
+<!-- Left eye patch - organic shape -->
+<path d="M110 72 Q115 60 130 60 Q143 61 147 72 Q148 82 143 90 Q136 97 124 96 Q113 93 110 84 Q108 78 110 72 Z" fill="url(#blackPatch)"/>
+<!-- Right eye patch -->
+<path d="M153 72 Q157 61 170 60 Q183 61 190 72 Q192 78 190 84 Q186 93 176 96 Q164 97 157 90 Q152 82 153 72 Z" fill="url(#blackPatch)"/>
+
+<!-- Subtle fur texture on patches -->
+<path d="M115 68 Q120 65 126 68" stroke="rgba(255,255,255,0.04)" stroke-width="1" fill="none"/>
+<path d="M164 68 Q170 65 176 68" stroke="rgba(255,255,255,0.04)" stroke-width="1" fill="none"/>
+
+<!-- ====== REALISTIC EYES ====== -->
+<!-- Left eye -->
+<circle cx="128" cy="78" r="11" fill="#0a0806"/>
+<circle cx="128" cy="78" r="9" fill="url(#eyeGlow)"/>
+<circle cx="128" cy="78" r="6" fill="#180f04"/>
+<!-- Pupil -->
+<ellipse cx="128" cy="78" rx="3" ry="4.5" fill="#080402"/>
+<!-- Iris detail rings -->
+<circle cx="128" cy="78" r="8" fill="none" stroke="rgba(180,120,20,0.3)" stroke-width="0.5"/>
+<circle cx="128" cy="78" r="6.5" fill="none" stroke="rgba(160,100,10,0.2)" stroke-width="0.4"/>
+<!-- Eye highlight - key to realism -->
+<circle cx="124" cy="74" r="2.5" fill="rgba(255,255,255,0.75)"/>
+<circle cx="131" cy="80" r="1" fill="rgba(255,255,255,0.25)"/>
+<!-- Eyelid upper -->
+<path d="M119 74 Q128 70 137 74" stroke="rgba(10,8,6,0.8)" stroke-width="1.5" fill="none"/>
+<!-- Eyelid lower -->
+<path d="M120 83 Q128 87 136 83" stroke="rgba(10,8,6,0.5)" stroke-width="0.8" fill="none"/>
+
+<!-- Right eye -->
+<circle cx="172" cy="78" r="11" fill="#0a0806"/>
+<circle cx="172" cy="78" r="9" fill="url(#eyeGlow)"/>
+<circle cx="172" cy="78" r="6" fill="#180f04"/>
+<ellipse cx="172" cy="78" rx="3" ry="4.5" fill="#080402"/>
+<circle cx="172" cy="78" r="8" fill="none" stroke="rgba(180,120,20,0.3)" stroke-width="0.5"/>
+<circle cx="172" cy="78" r="6.5" fill="none" stroke="rgba(160,100,10,0.2)" stroke-width="0.4"/>
+<circle cx="168" cy="74" r="2.5" fill="rgba(255,255,255,0.75)"/>
+<circle cx="175" cy="80" r="1" fill="rgba(255,255,255,0.25)"/>
+<path d="M163 74 Q172 70 181 74" stroke="rgba(10,8,6,0.8)" stroke-width="1.5" fill="none"/>
+<path d="M164 83 Q172 87 180 83" stroke="rgba(10,8,6,0.5)" stroke-width="0.8" fill="none"/>
+
+<!-- ====== NOSE - large, realistic panda nose ====== -->
+<!-- Nose base -->
+<path d="M140 96 Q145 91 150 90 Q155 91 160 96 Q162 101 158 105 Q154 109 150 109 Q146 109 142 105 Q138 101 140 96 Z" fill="#1a1410"/>
+<!-- Nose bridge -->
+<path d="M144 90 Q150 87 156 90" stroke="rgba(28,21,16,0.2)" stroke-width="0.8" fill="none"/>
+<!-- Nose highlight -->
+<ellipse cx="147" cy="95" rx="3" ry="2" fill="rgba(255,255,255,0.12)"/>
+<!-- Nostril lines -->
+<path d="M143 100 Q146 98 149 100" stroke="rgba(255,255,255,0.06)" stroke-width="0.8" fill="none"/>
+<path d="M151 100 Q154 98 157 100" stroke="rgba(255,255,255,0.06)" stroke-width="0.8" fill="none"/>
+
+<!-- ====== MOUTH - serious warrior ====== -->
+<!-- Philtrum -->
+<path d="M150 109 L150 114" stroke="rgba(28,21,16,0.25)" stroke-width="0.8" fill="none"/>
+<!-- Mouth line - firm, determined -->
+<path d="M141 114 Q146 112 150 114 Q154 112 159 114" stroke="rgba(28,21,16,0.4)" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+<!-- Very slight frown - warrior expression -->
+<path d="M141 114 Q139 117 140 119" stroke="rgba(28,21,16,0.15)" stroke-width="0.8" fill="none"/>
+<path d="M159 114 Q161 117 160 119" stroke="rgba(28,21,16,0.15)" stroke-width="0.8" fill="none"/>
+
+<!-- ====== FUR TEXTURE DETAILS ====== -->
+<!-- Fine fur strokes on face - key to realism -->
+<path d="M96 78 Q99 75 102 78" stroke="rgba(28,21,16,0.08)" stroke-width="0.7" fill="none"/>
+<path d="M97 85 Q100 82 103 85" stroke="rgba(28,21,16,0.07)" stroke-width="0.6" fill="none"/>
+<path d="M200 80 Q203 77 206 80" stroke="rgba(28,21,16,0.06)" stroke-width="0.6" fill="none"/>
+<path d="M100 58 Q104 54 108 58" stroke="rgba(28,21,16,0.07)" stroke-width="0.6" fill="none"/>
+<path d="M192 58 Q196 54 200 58" stroke="rgba(28,21,16,0.06)" stroke-width="0.6" fill="none"/>
+<!-- Forehead fur direction -->
+<path d="M128 45 Q130 42 133 45" stroke="rgba(28,21,16,0.05)" stroke-width="0.6" fill="none"/>
+<path d="M140 42 Q143 39 146 42" stroke="rgba(28,21,16,0.05)" stroke-width="0.6" fill="none"/>
+<path d="M158 45 Q161 42 164 45" stroke="rgba(28,21,16,0.05)" stroke-width="0.6" fill="none"/>
+
+<!-- ====== WARRIOR HEADBAND ====== -->
+<!-- Main band -->
+<path d="M97 56 Q110 48 150 46 Q190 48 203 56" stroke="url(#armorGold)" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+<!-- Band center jewel -->
+<ellipse cx="150" cy="47" rx="6" ry="4" fill="#0a0806" stroke="url(#armorGold)" stroke-width="1.2"/>
+<circle cx="150" cy="47" r="2.5" fill="rgba(196,154,40,0.9)"/>
+<!-- Ribbon knot right side -->
+<path d="M200 56 Q212 48 218 55 Q216 66 207 63 Z" fill="#c8a030" opacity="0.85"/>
+<!-- Ribbon tail 1 -->
+<path d="M207 62 Q220 58 225 68 Q220 76 210 70 Z" fill="rgba(196,154,40,0.5)"/>
+<!-- Ribbon tail 2 - flowing -->
+<path d="M208 64 Q225 72 228 82 Q222 88 215 80 Z" fill="rgba(196,154,40,0.25)"/>
+
+<!-- ====== RIM LIGHTING (photorealistic touch) ====== -->
+<!-- Left rim light -->
+<path d="M95 60 Q93 80 95 120 Q98 145 108 160" stroke="rgba(255,248,220,0.15)" stroke-width="3" fill="none" stroke-linecap="round"/>
+<!-- Right rim light -->
+<path d="M205 60 Q207 80 205 120 Q202 145 192 160" stroke="rgba(255,248,220,0.08)" stroke-width="2" fill="none" stroke-linecap="round"/>
+
+</svg>
+<div class="panda-shadow"></div>
+</div>
+
+<!-- Identity -->
+<div class="identity">
+  <span class="brand-name">PandaViz</span>
+  <span class="brand-studio">Studio</span>
+  <p class="jp-text">建築 &nbsp;·&nbsp; 空間設計 &nbsp;·&nbsp; 未来</p>
+</div>
+
+<!-- Ink brush divider -->
+<div class="divider">
+  <svg viewBox="0 0 300 12" fill="none">
+    <path d="M0 6 Q30 3 60 6 Q90 9 120 6 Q150 3 180 6 Q210 9 240 6 Q270 3 300 6" stroke="rgba(28,21,16,0.15)" stroke-width="1.5" fill="none"/>
+    <circle cx="150" cy="6" r="3" fill="rgba(139,104,16,0.5)"/>
+    <circle cx="150" cy="6" r="1.5" fill="rgba(139,104,16,0.8)"/>
+    <line x1="130" y1="6" x2="142" y2="6" stroke="rgba(139,104,16,0.3)" stroke-width="0.8"/>
+    <line x1="158" y1="6" x2="170" y2="6" stroke="rgba(139,104,16,0.3)" stroke-width="0.8"/>
+  </svg>
+</div>
+
+<p class="tagline">Architect-crafted spaces.<br>Smart living, beautifully designed.</p>
+
+<!-- Links -->
+<div class="links">
+
+  <p class="section-label" style="--delay:1.4s">— Commerce —</p>
+
+  <a href="#" class="link-btn" style="--delay:1.5s">
+    <span class="link-icon">🏛</span>
+    <span class="link-content">
+      <span class="link-title">Shop PandaViz Home</span>
+      <span class="link-sub">Architect-curated smart home products</span>
+    </span>
+    <span class="arrow">→</span>
+  </a>
+
+  <a href="#" class="link-btn" style="--delay:1.62s">
+    <span class="link-icon">📐</span>
+    <span class="link-content">
+      <span class="link-title">Book a Design Service</span>
+      <span class="link-sub">3D visualization & space planning</span>
+    </span>
+    <span class="arrow">→</span>
+  </a>
+
+  <a href="#" class="link-btn" style="--delay:1.74s">
+    <span class="link-icon">🗂</span>
+    <span class="link-content">
+      <span class="link-title">Digital Downloads</span>
+      <span class="link-sub">Moodboards, templates & design guides</span>
+    </span>
+    <span class="arrow">→</span>
+  </a>
+
+  <p class="section-label" style="--delay:1.9s">— Follow —</p>
+
+  <a href="https://www.tiktok.com/@pandaviz_studio" class="link-btn" style="--delay:2s">
+    <span class="link-icon">◈</span>
+    <span class="link-content">
+      <span class="link-title">TikTok</span>
+      <span class="link-sub">@pandaviz_studio</span>
+    </span>
+    <span class="arrow">→</span>
+  </a>
+
+  <a href="https://www.instagram.com/panda.vizstudio/" class="link-btn" style="--delay:2.12s">
+    <span class="link-icon">◉</span>
+    <span class="link-content">
+      <span class="link-title">Instagram</span>
+      <span class="link-sub">@pandaviz_studio</span>
+    </span>
+    <span class="arrow">→</span>
+  </a>
+
+  <a href="https://fr.pinterest.com/amminne1995/" class="link-btn" style="--delay:2.24s">
+    <span class="link-icon">◈</span>
+    <span class="link-content">
+      <span class="link-title">Pinterest</span>
+      <span class="link-sub">Architecture & smart home inspiration</span>
+    </span>
+    <span class="arrow">→</span>
+  </a>
+
+  <p class="section-label" style="--delay:2.4s">— Contact —</p>
+
+  <a href="https://wa.me/213551366713" class="link-btn" style="--delay:2.5s">
+    <span class="link-icon">◇</span>
+    <span class="link-content">
+      <span class="link-title">WhatsApp</span>
+      <span class="link-sub">Direct message for services</span>
+    </span>
+    <span class="arrow">→</span>
+  </a>
+
+  <a href="mailto:amminne1995@gmail.com" class="link-btn" style="--delay:2.62s">
+    <span class="link-icon">✦</span>
+    <span class="link-content">
+      <span class="link-title">Email</span>
+      <span class="link-sub">amminne1995@gmail.com</span>
+    </span>
+    <span class="arrow">→</span>
+  </a>
+
+</div>
+
+<div class="footer" style="margin-top:52px">
+  <p class="footer-text">© 2026 &nbsp;·&nbsp; PandaViz Studio &nbsp;·&nbsp; All Rights Reserved</p>
+</div>
+
+</main>
+
+<script>
+// Cursor
+const cursor = document.getElementById('cursor');
+const ring   = document.getElementById('cursorRing');
+let mx=0,my=0,rx=0,ry=0;
+document.addEventListener('mousemove',e=>{
+  mx=e.clientX; my=e.clientY;
+  cursor.style.left=mx+'px'; cursor.style.top=my+'px';
+});
+(function animRing(){
+  rx+=(mx-rx)*0.12; ry+=(my-ry)*0.12;
+  ring.style.left=rx+'px'; ring.style.top=ry+'px';
+  requestAnimationFrame(animRing);
+})();
+document.querySelectorAll('a').forEach(a=>{
+  a.addEventListener('mouseenter',()=>{ring.style.width='44px';ring.style.height='44px';ring.style.borderColor='rgba(139,104,16,0.6)';});
+  a.addEventListener('mouseleave',()=>{ring.style.width='28px';ring.style.height='28px';ring.style.borderColor='rgba(28,21,16,0.35)';});
+});
+
+// Particles — ink petals on white
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+resize(); window.addEventListener('resize',resize);
+
+class Petal{
+  constructor(init){
+    this.reset(init);
+  }
+  reset(init=false){
+    this.x=Math.random()*canvas.width;
+    this.y=init?Math.random()*canvas.height:-15;
+    this.sz=Math.random()*4+2;
+    this.vy=Math.random()*0.55+0.15;
+    this.vx=(Math.random()-0.5)*0.35;
+    this.op=Math.random()*0.35+0.05;
+    this.rot=Math.random()*Math.PI*2;
+    this.rSpd=(Math.random()-0.5)*0.025;
+    this.sway=Math.random()*0.4;
+    this.swayOff=Math.random()*Math.PI*2;
+    this.ink=Math.random()>0.55;
+  }
+  update(){
+    this.y+=this.vy;
+    this.x+=this.vx+Math.sin(Date.now()*0.0008+this.swayOff)*this.sway*0.08;
+    this.rot+=this.rSpd;
+    if(this.y>canvas.height+20)this.reset();
+  }
+  draw(){
+    ctx.save();
+    ctx.translate(this.x,this.y);
+    ctx.rotate(this.rot);
+    ctx.globalAlpha=this.op;
+    if(this.ink){
+      ctx.fillStyle=`rgba(28,21,16,${this.op})`;
+    } else {
+      ctx.fillStyle=`rgba(139,104,16,${this.op*0.7})`;
+    }
+    ctx.beginPath();
+    ctx.ellipse(0,0,this.sz*1.6,this.sz*0.65,0,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+const petals=[];
+for(let i=0;i<40;i++)petals.push(new Petal(true));
+(function anim(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  petals.forEach(p=>{p.update();p.draw();});
+  requestAnimationFrame(anim);
+})();
+</script>
+</body>
+</html>
